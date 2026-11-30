@@ -126,3 +126,5 @@ function kopplaSubmit() {
 	});
 }
 kopplaSubmit();
+
+//* Test med skärmläsare: läser upp allt som trycks på tangentbordet och eventuellt felmeddelande
