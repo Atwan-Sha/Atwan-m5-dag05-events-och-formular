@@ -1,29 +1,37 @@
 // Dag 5: Bokningsformuläret. Kopplas på kontakt.html.
-import { valideraNamn, valideraEpost, valideraTelefon, valideraDatum, valideraAntal, valideraFormular, dagensDatum } from "./validering";
+import {
+	valideraNamn,
+	valideraEpost,
+	valideraTelefon,
+	valideraDatum,
+	valideraAntal,
+	valideraFormular,
+	dagensDatum,
+} from './validering';
 
-import { hamta } from "./dom";
+import { hamta } from './dom';
 
 type Falt = HTMLInputElement | HTMLSelectElement;
 
-const form = hamta<HTMLFormElement>("#bokningsform");
-const bekraftelse = hamta("#bekraftelse");
+const form = hamta<HTMLFormElement>('#bokningsform');
+const bekraftelse = hamta('#bekraftelse');
 
 // elements.namedItem ger Element | RadioNodeList | null. Vi kollar att det är ett fält vi känner igen.
 function hittaFalt(namn: string): Falt {
-  const falt = form.elements.namedItem(namn);
-  if (falt instanceof HTMLInputElement || falt instanceof HTMLSelectElement) {
-    return falt;
-  }
-  throw new Error(`Fältet ${namn} saknas i formuläret`);
+	const falt = form.elements.namedItem(namn);
+	if (falt instanceof HTMLInputElement || falt instanceof HTMLSelectElement) {
+		return falt;
+	}
+	throw new Error(`Fältet ${namn} saknas i formuläret`);
 }
 
 // Vilken regel hör till vilket fält? Nyckeln är fältets name-attribut.
 const regler: Record<string, (text: string) => string> = {
-  namn: valideraNamn,
-  epost: valideraEpost,
-  telefon: valideraTelefon,
-  datum: (text: string) => valideraDatum(text, dagensDatum()),
-  antal: valideraAntal,
+	namn: valideraNamn,
+	epost: valideraEpost,
+	telefon: valideraTelefon,
+	datum: (text: string) => valideraDatum(text, dagensDatum()),
+	antal: valideraAntal,
 };
 
 // 1. visaFel(falt, meddelande): visa ett felmeddelande under fältet.
@@ -32,44 +40,61 @@ const regler: Record<string, (text: string) => string> = {
 //    - Är meddelandet tomt: ta bort aria-invalid och aria-describedby från fältet.
 //      Annars: falt.setAttribute("aria-invalid", "true") och aria-describedby = p:ts id.
 function visaFel(falt: Falt, meddelande: string): void {
-  const felId = `${falt.name}-fel`;
-  let felElement = falt.nextElementSibling;
+	const felId = `${falt.name}-fel`;
+	let felMeddelande = falt.nextElementSibling;
 
-  if (
-    !(felElement instanceof HTMLParagraphElement) ||
-    felElement.id !== felId ||
-    !felElement.classList.contains("falt-fel")
-  ) {
-    const nyttFelElement = document.createElement("p");
-    nyttFelElement.className = "falt-fel";
-    nyttFelElement.id = felId;
-    falt.insertAdjacentElement("afterend", nyttFelElement);
-    felElement = nyttFelElement;
-  }
+	if (
+		!(felMeddelande instanceof HTMLParagraphElement) ||
+		felMeddelande.id !== felId ||
+		!felMeddelande.classList.contains('falt-fel')
+	) {
+		const nyttFelMeddelande = document.createElement('p');
+		nyttFelMeddelande.className = 'falt-fel';
+		nyttFelMeddelande.id = felId;
+		falt.insertAdjacentElement('afterend', nyttFelMeddelande);
+		felMeddelande = nyttFelMeddelande;
+	}
 
-  felElement.textContent = meddelande;
-  if (meddelande === "") {
-    falt.removeAttribute("aria-invalid");
-    falt.removeAttribute("aria-describedby");
-  } else {
-    falt.setAttribute("aria-invalid", "true");
-    falt.setAttribute("aria-describedby", felId);
-  }
+	felMeddelande.textContent = meddelande;
+	if (meddelande === '') {
+		falt.removeAttribute('aria-invalid');
+		falt.removeAttribute('aria-describedby');
+	} else {
+		falt.setAttribute('aria-invalid', 'true');
+		falt.setAttribute('aria-describedby', felId);
+	}
 }
 
 // 2. Koppla varje fält i regler: validera när användaren LÄMNAR fältet ("blur"),
 //    och validera på nytt vid "input" men bara om fältet redan är markerat som fel (aria-invalid="true").
-function kopplaFalt(
-	container: HTMLElement,
-	vidLaggTill: (id: number) => void,
-): void {
-	container.addEventListener('click', (e) => {
-		// if (!(e.target instanceof Element)) return;
-		// const knapp = e.target.closest<HTMLButtonElement>('button.lagg-i-order');
-		// if (!knapp) return;
-		// vidLaggTill(Number(knapp.dataset.id));
+function kopplaFalt(): void {
+	function hitta(e: Event) {
+		if (!(e.target instanceof Element)) return null;
+		const falt = e.target.closest('input, select');
+		if (
+			!(falt instanceof HTMLInputElement || falt instanceof HTMLSelectElement)
+		)
+			return null;
+		const regel: ((text: string) => string) | undefined =
+			Object.prototype.hasOwnProperty.call(regler, falt.name)
+				? regler[falt.name]
+				: undefined;
+		return regel ? { falt, regel } : null;
+	}
+
+	form.addEventListener('focusout', (e) => {
+		const traff = hitta(e);
+		if (traff) visaFel(traff.falt, traff.regel(traff.falt.value));
+	});
+
+	form.addEventListener('input', (e) => {
+		const traff = hitta(e);
+		if (traff && traff.falt.getAttribute('aria-invalid') === 'true') {
+			visaFel(traff.falt, traff.regel(traff.falt.value));
+		}
 	});
 }
+kopplaFalt();
 
 // 3. Vid "submit": preventDefault(). Validera hela formuläret med valideraFormular.
 //    - Finns fel: visa dem alla med visaFel, flytta fokus till första felaktiga fältet.
@@ -77,4 +102,27 @@ function kopplaFalt(
 //    Tips: new FormData(form) ger fält av typen string | File. valideraFormular vill ha Record<string, string>,
 //    så loopa och ta bara värden där typeof varde === "string".
 //    Använd hittaFalt(namn) för att hämta ett fält med rätt typ.
-// TODO
+function kopplaSubmit() {
+	form.addEventListener('submit', (e) => {
+		e.preventDefault();
+		const varden: Record<string, string> = {};
+		for (const [namn, varde] of new FormData(form)) {
+			if (typeof varde === 'string') varden[namn] = varde;
+		}
+		const validerat = valideraFormular(varden, dagensDatum());
+		if (Object.keys(validerat).length === 0) {
+			bekraftelse.textContent = 'Tack! Vi bekräftar din bokning inom ett dygn.';
+			form.reset();
+		} else {
+			let fokus = true;
+			for (const [namn, meddelande] of Object.entries(validerat)) {
+				visaFel(hittaFalt(namn), meddelande);
+				if (fokus) {
+					hittaFalt(namn).focus();
+					fokus = false;
+				}
+			}
+		}
+	});
+}
+kopplaSubmit();
